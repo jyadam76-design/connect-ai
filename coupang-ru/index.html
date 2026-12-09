@@ -65,6 +65,17 @@
   .toast.show { opacity: 1; }
   [hidden] { display: none !important; }
   .empty { color: var(--muted); font-size: 14px; }
+  .products { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .product { display: flex; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--bg); color: var(--text); text-decoration: none; }
+  .product img { width: 84px; height: 84px; flex: none; object-fit: cover; border-radius: 8px; background: #fff; }
+  .product .info { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .product .name { font-size: 14px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .product .orig { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .product .price { font-size: 16px; font-weight: 700; }
+  .badges { display: flex; flex-wrap: wrap; gap: 4px; }
+  .badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .disclosure { font-size: 12px; color: var(--muted); text-align: center; margin: 18px 4px 0; }
 </style>
 </head>
 <body>
@@ -102,6 +113,13 @@
         <button id="openApp" class="btn">📱 В приложении</button>
       </div>
       <p class="hint">«В приложении»: слово скопируется — вставьте его в строку поиска Coupang (долгое нажатие → «Вставить»).</p>
+    </div>
+
+    <div class="card" id="productsCard" hidden>
+      <h2>Товары на Coupang</h2>
+      <p class="hint" id="productsStatus" style="margin:0 0 10px"></p>
+      <div class="products" id="products"></div>
+      <button id="moreBtn" class="btn big" style="margin-top:10px">Смотреть все результаты ↗</button>
     </div>
 
     <div class="card">
@@ -142,8 +160,14 @@
       <b>iPhone (Safari):</b> кнопка «Поделиться» → «На экран „Домой“».</p>
     </div>
   </section>
+
+  <p class="disclosure" id="disclosure" hidden>
+    Сервис участвует в партнёрской программе Coupang Partners и может получать комиссию с покупок — для вас цена не меняется.<br>
+    이 서비스는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.
+  </p>
 </main>
 <div class="toast" id="toast"></div>
+<script src="config.js"></script>
 <script src="dict.js"></script>
 <script src="app.js"></script>
 </body>

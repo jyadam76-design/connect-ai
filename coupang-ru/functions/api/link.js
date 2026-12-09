@@ -1,0 +1,3 @@
+// Cloudflare Pages Function: GET /api/link?q=...
+import { handleLink } from "../../server/coupang.js";
+export const onRequestGet = ({ request, env }) => handleLink(request, env);

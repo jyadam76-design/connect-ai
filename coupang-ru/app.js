@@ -93,6 +93,70 @@
     }
   }
 
+  // ---------- Coupang Partners ----------
+  // Сервер (/api) подписывает запросы секретным ключом и возвращает партнёрские ссылки.
+  // Если сервер не настроен или недоступен — тихо работаем с обычными ссылками.
+  const API = (window.COUPANG_API || "").replace(/\/$/, "");
+  let partnerOn = !!API;
+  const partner = { q: null, link: null };   // партнёрская ссылка для текущего запроса
+  let searchSeq = 0;
+
+  const linkFor = (q) => (partner.q === q && partner.link) ? partner.link : coupangUrl(q);
+
+  async function apiGet(path, q) {
+    const res = await withTimeout(fetch(`${API}/${path}?q=${encodeURIComponent(q)}`), 10000);
+    if (res.status === 404 || res.status === 503) { partnerOn = false; throw new Error("partner off"); }
+    if (!res.ok) throw new Error("api " + res.status);
+    return res.json();
+  }
+
+  const fmtPrice = (n) => typeof n === "number" ? n.toLocaleString("ru-RU") + " ₩" : "";
+
+  function renderProducts(items, names) {
+    const box = $("products"); box.innerHTML = "";
+    items.forEach((p, i) => {
+      const a = document.createElement("a");
+      a.className = "product"; a.href = p.url; a.target = "_blank"; a.rel = "noopener sponsored";
+      a.innerHTML = `<img alt="" loading="lazy" referrerpolicy="no-referrer"><div class="info">
+        <span class="name"></span><span class="orig"></span><span class="price"></span><span class="badges"></span></div>`;
+      a.querySelector("img").src = p.image || "";
+      a.querySelector(".name").textContent = names?.[i] || p.name;
+      a.querySelector(".orig").textContent = names?.[i] ? p.name : "";
+      a.querySelector(".price").textContent = fmtPrice(p.price);
+      const badges = a.querySelector(".badges");
+      if (p.rocket) badges.insertAdjacentHTML("beforeend", '<span class="badge">🚀 Rocket — завтра</span>');
+      if (p.freeShipping) badges.insertAdjacentHTML("beforeend", '<span class="badge">Бесплатная доставка</span>');
+      box.append(a);
+    });
+  }
+
+  async function loadPartner(ko) {
+    if (!partnerOn || !ko) return;
+    const seq = ++searchSeq;
+    $("productsCard").hidden = false;
+    $("products").innerHTML = "";
+    $("productsStatus").textContent = "Ищем товары…";
+    let r;
+    try { r = await apiGet("search", ko); }
+    catch { if (seq === searchSeq) $("productsCard").hidden = true; return; }
+    if (seq !== searchSeq) return;   // пользователь уже ищет другое
+    partner.q = ko; partner.link = r.link || null;
+    $("disclosure").hidden = false;
+    const items = r.products || [];
+    if (!items.length) {
+      $("productsStatus").textContent = "Список товаров сейчас недоступен — нажмите «Искать на Coupang».";
+      return;
+    }
+    $("productsStatus").textContent = "Нажмите на товар, чтобы открыть его на Coupang. Цены могут измениться.";
+    renderProducts(items);
+    // Переводим названия одним запросом (по строке на товар).
+    try {
+      const t = await translate(items.map((p) => p.name.replace(/\n/g, " ")).join("\n"), "ko", "ru");
+      const names = t.text.split("\n").map((x) => x.trim());
+      if (seq === searchSeq && names.length === items.length) renderProducts(items, names);
+    } catch {}
+  }
+
   // ---------- История ----------
   const HKEY = "coupang-ru-history";
   const loadHistory = () => { try { return JSON.parse(localStorage.getItem(HKEY)) || []; } catch { return []; } };
@@ -123,6 +187,7 @@
     $("back").textContent = "";
     $("result").hidden = false;
     $("result").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    loadPartner(ko);
     // Обратная проверка: что означает корейский запрос по-русски.
     try {
       const back = await translate(ko, "ko", "ru");
@@ -145,14 +210,18 @@
 
   $("translate").onclick = doTranslate;
   $("ru").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); doTranslate(); } });
-  $("open").onclick = () => { const q = $("ko").value.trim(); if (q) window.open(coupangUrl(q), "_blank", "noopener"); };
+  const openSearch = () => { const q = $("ko").value.trim(); if (q) window.open(linkFor(q), "_blank", "noopener"); };
+  $("open").onclick = openSearch;
+  $("moreBtn").onclick = openSearch;
+  // Пользователь исправил корейский запрос — обновляем товары и ссылку.
+  $("ko").addEventListener("change", () => { const q = $("ko").value.trim(); if (q && q !== partner.q) loadPartner(q); });
   $("copy").onclick = async () => { if (await copy($("ko").value.trim())) toast("Скопировано: " + $("ko").value.trim()); };
   $("openApp").onclick = async () => {
     const q = $("ko").value.trim(); if (!q) return;
     await copy(q);
     toast("Скопировано — вставьте в поиск Coupang");
     // На телефоне ссылка m.coupang.com обычно открывает установленное приложение Coupang.
-    setTimeout(() => { location.href = coupangUrl(q); }, 700);
+    setTimeout(() => { location.href = linkFor(q); }, 700);
   };
   $("clearHistory").onclick = () => { saveHistory([]); renderHistory(); };
 
