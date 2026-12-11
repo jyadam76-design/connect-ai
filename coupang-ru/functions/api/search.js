@@ -1,0 +1,3 @@
+// Cloudflare Pages Function: GET /api/search?q=...
+import { handleSearch } from "../../server/coupang.js";
+export const onRequestGet = ({ request, env, waitUntil }) => handleSearch(request, env, { waitUntil });

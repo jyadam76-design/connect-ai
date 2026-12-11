@@ -1,0 +1,17 @@
+# Только для варианта «отдельный Worker». Для Cloudflare Pages этот файл не нужен.
+name = "coupang-ru-api"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://YOUR-NAME.github.io"
+COUPANG_SUB_ID = "rusearch"
+
+# Ключи задаются секретами, не в этом файле:
+#   npx wrangler secret put COUPANG_ACCESS_KEY
+#   npx wrangler secret put COUPANG_SECRET_KEY
+
+# Необязательно: постоянный кэш (npx wrangler kv namespace create CACHE)
+# [[kv_namespaces]]
+# binding = "CACHE"
+# id = "..."
