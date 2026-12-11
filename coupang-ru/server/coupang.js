@@ -4,7 +4,8 @@
 // Переменные окружения:
 //   COUPANG_ACCESS_KEY, COUPANG_SECRET_KEY  — ключи Partners Open API (обязательно)
 //   COUPANG_SUB_ID     — subId канала для отчётов (необязательно, напр. "rusearch")
-//   ALLOWED_ORIGIN     — только для отдельного Worker: адрес сайта приложения (CORS)
+//   ALLOWED_ORIGINS    — другие сайты, которым можно вызывать API (через запятую). Приложение «Находка»
+//                        (https://nakhodka-app.web.app) разрешено всегда. ALLOWED_ORIGIN — старое имя, тоже работает.
 //   CACHE              — привязка KV namespace (необязательно; без неё кэш живёт в памяти)
 
 import { logEvent } from "./analytics.js";
@@ -112,9 +113,19 @@ export async function searchProducts(env, keyword, limit = 10) {
 
 // ---------- HTTP-обработчики ----------
 
-function json(env, body, status = 200) {
-  const headers = { "Content-Type": "application/json;charset=UTF-8", "Cache-Control": "no-store" };
-  if (env.ALLOWED_ORIGIN) headers["Access-Control-Allow-Origin"] = env.ALLOWED_ORIGIN;
+const DEFAULT_ORIGINS = ["https://nakhodka-app.web.app", "https://nakhodka-app.firebaseapp.com"];
+
+// CORS: отвечаем разрешённым сайтам их же адресом (браузер иначе не отдаст ответ чужому сайту).
+export function corsHeaders(env, request) {
+  const origin = request?.headers.get("Origin");
+  if (!origin) return {};
+  const allowed = [...DEFAULT_ORIGINS, ...`${env.ALLOWED_ORIGINS || ""},${env.ALLOWED_ORIGIN || ""}`.split(",")]
+    .map((x) => x.trim().replace(/\/$/, "")).filter(Boolean);
+  return allowed.includes(origin) ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {};
+}
+
+function json(env, body, status = 200, request) {
+  const headers = { "Content-Type": "application/json;charset=UTF-8", "Cache-Control": "no-store", ...corsHeaders(env, request) };
   return new Response(JSON.stringify(body), { status, headers });
 }
 
@@ -129,12 +140,12 @@ const configured = (env) => !!(env.COUPANG_ACCESS_KEY && env.COUPANG_SECRET_KEY)
 // Если поиск недоступен (лимит), всё равно отдаём партнёрскую ссылку на страницу поиска.
 // Каждый запрос записывается в аналитику с итогом: ok | empty | degraded | error.
 export async function handleSearch(request, env, ctx) {
-  if (!configured(env)) return json(env, { error: "not_configured" }, 503);
+  if (!configured(env)) return json(env, { error: "not_configured" }, 503, request);
   const q = readKeyword(request);
-  if (!q) return json(env, { error: "bad_keyword" }, 400);
+  if (!q) return json(env, { error: "bad_keyword" }, 400, request);
   const params = new URL(request.url).searchParams;
   const log = (status, results, detail) => {
-    const task = logEvent(env, request, { type: "search", ko: q, ru: params.get("ru"), src: params.get("src"), status, results, detail });
+    const task = logEvent(env, request, { type: "search", app: params.get("app"), ko: q, ru: params.get("ru"), src: params.get("src"), status, results, detail });
     if (ctx?.waitUntil) ctx.waitUntil(task);
     return task;
   };
@@ -142,30 +153,30 @@ export async function handleSearch(request, env, ctx) {
     const r = await searchProducts(env, q);
     const link = r.landingUrl || (await deeplink(env, searchPageUrl(q)));
     log(r.products.length ? "ok" : "empty", r.products.length, r.cached ? "cached" : null);
-    return json(env, { products: r.products, link, cached: r.cached });
+    return json(env, { products: r.products, link, cached: r.cached }, 200, request);
   } catch (e) {
     console.log("search failed:", e.message);
     try {
       const link = await deeplink(env, searchPageUrl(q));
       log("degraded", null, e.message);
-      return json(env, { products: [], link, degraded: true });
+      return json(env, { products: [], link, degraded: true }, 200, request);
     } catch (e2) {
       console.log("deeplink failed:", e2.message);
       log("error", null, `${e.message} / ${e2.message}`);
-      return json(env, { error: "upstream" }, 502);
+      return json(env, { error: "upstream" }, 502, request);
     }
   }
 }
 
 // GET /api/link?q=기저귀 → { link } — только партнёрская ссылка, без списка товаров.
 export async function handleLink(request, env) {
-  if (!configured(env)) return json(env, { error: "not_configured" }, 503);
+  if (!configured(env)) return json(env, { error: "not_configured" }, 503, request);
   const q = readKeyword(request);
-  if (!q) return json(env, { error: "bad_keyword" }, 400);
+  if (!q) return json(env, { error: "bad_keyword" }, 400, request);
   try {
-    return json(env, { link: await deeplink(env, searchPageUrl(q)) });
+    return json(env, { link: await deeplink(env, searchPageUrl(q)) }, 200, request);
   } catch (e) {
     console.log("deeplink failed:", e.message);
-    return json(env, { error: "upstream" }, 502);
+    return json(env, { error: "upstream" }, 502, request);
   }
 }

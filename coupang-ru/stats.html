@@ -51,12 +51,17 @@
 </head>
 <body>
 <main>
-  <h1>📊 검색 분석 — Coupang по-русски</h1>
+  <h1>📊 검색 분석 — Находка · Coupang по-русски</h1>
   <p class="sub">러시아어 사용자가 무엇을 검색했고, 검색이 잘 됐는지, 무엇을 눌렀는지 보여줍니다. 개인정보(IP·이름)는 저장하지 않습니다.</p>
 
   <div class="card">
     <div class="row">
       <input id="key" type="password" placeholder="관리자 키 (ADMIN_KEY)" autocomplete="current-password" style="flex:1;min-width:200px">
+      <select id="app" title="앱">
+        <option value="all" selected>모든 앱</option>
+        <option value="nakhodka">Находка 앱</option>
+        <option value="coupang-ru">Coupang по-русски</option>
+      </select>
       <select id="days">
         <option value="1">오늘·어제 (1일)</option>
         <option value="7" selected>최근 7일</option>
@@ -73,7 +78,11 @@
   <div id="report" hidden>
     <div class="kpis" id="kpis"></div>
 
-    <div class="card" style="margin-top:12px">
+    <div class="card" style="margin-top:12px" id="appsCard">
+      <h2>📱 앱별 비교</h2><div class="tbl" id="apps"></div>
+    </div>
+
+    <div class="card">
       <h2>날짜별 검색 수</h2>
       <p class="legend"><i style="background:var(--accent)"></i>검색 <i style="background:var(--bad)"></i>오류</p>
       <div class="chart" id="chart"></div>
@@ -171,6 +180,12 @@
       { h: "러시아어 입력", k: "ru" }, { h: "횟수", k: "n", n: 1 },
       { h: "원인", k: "detail", f: (r) => `<span class="muted">${esc(r.detail)}</span>` },
     ], d.failedTranslate || []);
+    const APPN = { nakhodka: "Находка", "coupang-ru": "Coupang по-русски" };
+    table("apps", [
+      { h: "앱", k: "app", f: (r) => esc(APPN[r.app] || r.app) }, { h: "검색", k: "searches", n: 1 },
+      { h: "클릭 · 클릭률", k: "clicks", n: 1, f: (r) => `${num(r.clicks)} · ${pct(r.clicks || 0, r.searches || 0)}` },
+      { h: "오류", k: "errors", n: 1, f: (r) => r.errors ? `<span class="err">${num(r.errors)}</span>` : "0" },
+    ], d.apps || [], "searches");
     table("countries", [{ h: "국가", k: "country", f: (r) => esc(r.country || "알 수 없음") }, { h: "검색", k: "n", n: 1 }], d.countries || [], "n");
     table("sources", [{ h: "경로", k: "src", f: (r) => esc(r.src || "–") }, { h: "검색", k: "n", n: 1 }], d.sources || [], "n");
   }
@@ -180,7 +195,7 @@
     if (!key) { $("msg").textContent = "관리자 키를 입력하세요."; return; }
     $("msg").textContent = "불러오는 중…";
     try {
-      const res = await fetch(`api/stats?days=${$("days").value}`, { headers: { "X-Admin-Key": key } });
+      const res = await fetch(`api/stats?days=${$("days").value}&app=${$("app").value}`, { headers: { "X-Admin-Key": key } });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
         $("msg").innerHTML = `<span class="err">${esc({
@@ -199,7 +214,7 @@
 
   $("load").onclick = load;
   $("key").addEventListener("keydown", (e) => { if (e.key === "Enter") load(); });
-  $("days").onchange = () => { if (last) load(); };
+  $("days").onchange = $("app").onchange = () => { if (last) load(); };
   $("csv").onclick = () => {
     if (!last) return;
     const rows = [["검색어(한)", "예시(러)", "검색 수", "평균 결과", "결과0개", "오류"],
@@ -207,7 +222,7 @@
     const csv = "﻿" + rows.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    a.download = `coupang-ru-keywords-${last.days}d.csv`; a.click();
+    a.download = `keywords-${last.app || "all"}-${last.days}d.csv`; a.click();
   };
 })();
 </script>
