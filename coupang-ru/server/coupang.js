@@ -7,6 +7,8 @@
 //   ALLOWED_ORIGIN     — только для отдельного Worker: адрес сайта приложения (CORS)
 //   CACHE              — привязка KV namespace (необязательно; без неё кэш живёт в памяти)
 
+import { logEvent } from "./analytics.js";
+
 const HOST = "https://api-gateway.coupang.com";
 const BASE = "/v2/providers/affiliate_open_api/apis/openapi/v1";
 const SEARCH_TTL = 6 * 3600;      // результаты поиска храним 6 часов — экономим лимит API
@@ -123,22 +125,33 @@ function readKeyword(request) {
 
 const configured = (env) => !!(env.COUPANG_ACCESS_KEY && env.COUPANG_SECRET_KEY);
 
-// GET /api/search?q=기저귀 → { products: [...], link }
+// GET /api/search?q=기저귀&ru=подгузники&src=google → { products: [...], link }
 // Если поиск недоступен (лимит), всё равно отдаём партнёрскую ссылку на страницу поиска.
-export async function handleSearch(request, env) {
+// Каждый запрос записывается в аналитику с итогом: ok | empty | degraded | error.
+export async function handleSearch(request, env, ctx) {
   if (!configured(env)) return json(env, { error: "not_configured" }, 503);
   const q = readKeyword(request);
   if (!q) return json(env, { error: "bad_keyword" }, 400);
+  const params = new URL(request.url).searchParams;
+  const log = (status, results, detail) => {
+    const task = logEvent(env, request, { type: "search", ko: q, ru: params.get("ru"), src: params.get("src"), status, results, detail });
+    if (ctx?.waitUntil) ctx.waitUntil(task);
+    return task;
+  };
   try {
     const r = await searchProducts(env, q);
     const link = r.landingUrl || (await deeplink(env, searchPageUrl(q)));
+    log(r.products.length ? "ok" : "empty", r.products.length, r.cached ? "cached" : null);
     return json(env, { products: r.products, link, cached: r.cached });
   } catch (e) {
     console.log("search failed:", e.message);
     try {
-      return json(env, { products: [], link: await deeplink(env, searchPageUrl(q)), degraded: true });
+      const link = await deeplink(env, searchPageUrl(q));
+      log("degraded", null, e.message);
+      return json(env, { products: [], link, degraded: true });
     } catch (e2) {
       console.log("deeplink failed:", e2.message);
+      log("error", null, `${e.message} / ${e2.message}`);
       return json(env, { error: "upstream" }, 502);
     }
   }

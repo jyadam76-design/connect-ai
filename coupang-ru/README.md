@@ -24,6 +24,8 @@
 | `server/coupang.js` | HMAC 서명, 상품 검색·딥링크 API 호출, 결과 캐시(검색 6시간 / 링크 7일) |
 | `functions/api/search.js`, `link.js` | Cloudflare Pages 함수 (`/api/search`, `/api/link`) |
 | `server/worker.js` | 사이트를 GitHub Pages 등에 따로 올릴 때 쓰는 독립 Worker 버전 |
+| `server/analytics.js`, `functions/api/log.js`, `stats.js` | 검색어·결과·클릭 기록(D1)과 관리자 통계 |
+| `stats.html` | 관리자용 검색 분석 화면 |
 | `config.js` | 앱이 호출할 API 주소 (`/api` 기본값, `""` 이면 파트너스 끔) |
 
 ### 배포 (Cloudflare Pages, 추천)
@@ -39,6 +41,23 @@
 - 고지 문구는 지우지 마세요(파트너스 정책·표시광고법).
 - 사용자가 직접 누를 때만 링크를 엽니다. 자동 이동·숨은 iframe 등은 정책 위반입니다.
 - 상품 검색 API는 호출 한도가 있으므로 캐시를 유지하세요. 한도에 걸리면 앱은 상품 목록 없이 추적 링크만 제공합니다.
+
+## 검색어 분석 (관리자 페이지)
+`https://<주소>/stats.html` 에서 볼 수 있습니다.
+- 인기 검색어(한국어)와 러시아어 원문 TOP, 날짜별 검색 수
+- **검색이 잘 됐는지**: 정상 / 결과 0개 / 링크만(쿠팡 API 한도) / 실패, 오류 원인과 시각
+- 번역 실패·서버 연결 실패(쿠팡까지 못 간 검색)
+- 클릭이 많은 검색어와 클릭률(상품 카드·검색 버튼·앱 열기), 국가, 번역 경로
+- CSV 내려받기
+
+개인정보(IP, 쿠키, 사용자 ID)는 저장하지 않고, 180일이 지난 기록은 자동 삭제됩니다.
+
+### 켜는 법 (Cloudflare 대시보드, 한 번만)
+1. **Storage & databases → D1 → Create** 로 데이터베이스 생성 (이름 예: `coupang-ru-stats`). 표는 앱이 자동으로 만듭니다.
+2. Pages 프로젝트 → **Settings → Bindings → Add → D1 database**: 변수 이름 **`DB`**, 방금 만든 데이터베이스 선택
+3. **Settings → Variables and Secrets → Add**: Type **Secret**, 이름 **`ADMIN_KEY`**, 값은 직접 정한 긴 비밀번호
+4. **Deployments → 최근 배포 ⋯ → Retry deployment**
+5. `stats.html` 을 열어 ADMIN_KEY를 입력
 
 ## 번역 엔진 순서
 1. 쇼핑 사전 정확 일치 → 2. Google 번역(무료 엔드포인트) → 3. MyMemory → 4. 사전 단어 단위 번역(오프라인)

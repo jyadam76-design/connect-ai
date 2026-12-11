@@ -101,10 +101,24 @@
   const partner = { q: null, link: null };   // партнёрская ссылка для текущего запроса
   let searchSeq = 0;
 
+  // Анонимная статистика: какие запросы ищут, что нажимают, где были ошибки.
+  // Без личных данных; при отключённом API ничего не отправляется.
+  const ctxInfo = { ru: null, src: null };
+  function track(type, data = {}) {
+    if (!API) return;
+    const body = JSON.stringify({ type, ...data });
+    try {
+      if (navigator.sendBeacon && navigator.sendBeacon(`${API}/log`, new Blob([body], { type: "text/plain" }))) return;
+      fetch(`${API}/log`, { method: "POST", body, keepalive: true }).catch(() => {});
+    } catch {}
+  }
+
   const linkFor = (q) => (partner.q === q && partner.link) ? partner.link : coupangUrl(q);
 
-  async function apiGet(path, q) {
-    const res = await withTimeout(fetch(`${API}/${path}?q=${encodeURIComponent(q)}`), 10000);
+  async function apiGet(path, q, extra = {}) {
+    const qs = new URLSearchParams({ q });
+    for (const [k, v] of Object.entries(extra)) if (v) qs.set(k, v);
+    const res = await withTimeout(fetch(`${API}/${path}?${qs}`), 10000);
     if (res.status === 404 || res.status === 503) { partnerOn = false; throw new Error("partner off"); }
     if (!res.ok) throw new Error("api " + res.status);
     return res.json();
@@ -117,6 +131,7 @@
     items.forEach((p, i) => {
       const a = document.createElement("a");
       a.className = "product"; a.href = p.url; a.target = "_blank"; a.rel = "noopener sponsored";
+      a.addEventListener("click", () => track("click", { kind: "product", ko: partner.q, ru: ctxInfo.ru, productId: p.id }));
       a.innerHTML = `<img alt="" loading="lazy" referrerpolicy="no-referrer"><div class="info">
         <span class="name"></span><span class="orig"></span><span class="price"></span><span class="badges"></span></div>`;
       a.querySelector("img").src = p.image || "";
@@ -130,15 +145,20 @@
     });
   }
 
-  async function loadPartner(ko) {
+  async function loadPartner(ko, ru = ctxInfo.ru, src = ctxInfo.src) {
     if (!partnerOn || !ko) return;
     const seq = ++searchSeq;
     $("productsCard").hidden = false;
     $("products").innerHTML = "";
     $("productsStatus").textContent = "Ищем товары…";
     let r;
-    try { r = await apiGet("search", ko); }
-    catch { if (seq === searchSeq) $("productsCard").hidden = true; return; }
+    try { r = await apiGet("search", ko, { ru, src }); }
+    catch (e) {
+      // 502 и подобные сервер уже записал сам; здесь — только сбои связи.
+      if (partnerOn && !e.message.startsWith("api ")) track("api_fail", { ko, ru, src, detail: e.message });
+      if (seq === searchSeq) $("productsCard").hidden = true;
+      return;
+    }
     if (seq !== searchSeq) return;   // пользователь уже ищет другое
     partner.q = ko; partner.link = r.link || null;
     $("disclosure").hidden = false;
@@ -187,7 +207,8 @@
     $("back").textContent = "";
     $("result").hidden = false;
     $("result").scrollIntoView({ behavior: "smooth", block: "nearest" });
-    loadPartner(ko);
+    ctxInfo.ru = ru; ctxInfo.src = source;
+    loadPartner(ko, ru, source);
     // Обратная проверка: что означает корейский запрос по-русски.
     try {
       const back = await translate(ko, "ko", "ru");
@@ -204,22 +225,27 @@
       const ko = cleanQuery(r.text);
       addHistory(ru, ko);
       showResult(ru, ko, r.source);
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(e.message); track("translate_fail", { ru, detail: e.message }); }
     finally { btn.disabled = false; btn.textContent = "Перевести на корейский"; }
   }
 
   $("translate").onclick = doTranslate;
   $("ru").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); doTranslate(); } });
-  const openSearch = () => { const q = $("ko").value.trim(); if (q) window.open(linkFor(q), "_blank", "noopener"); };
+  const openSearch = () => {
+    const q = $("ko").value.trim(); if (!q) return;
+    track("click", { kind: "search", ko: q, ru: ctxInfo.ru });
+    window.open(linkFor(q), "_blank", "noopener");
+  };
   $("open").onclick = openSearch;
   $("moreBtn").onclick = openSearch;
   // Пользователь исправил корейский запрос — обновляем товары и ссылку.
-  $("ko").addEventListener("change", () => { const q = $("ko").value.trim(); if (q && q !== partner.q) loadPartner(q); });
+  $("ko").addEventListener("change", () => { const q = $("ko").value.trim(); if (q && q !== partner.q) loadPartner(q, ctxInfo.ru, "правка"); });
   $("copy").onclick = async () => { if (await copy($("ko").value.trim())) toast("Скопировано: " + $("ko").value.trim()); };
   $("openApp").onclick = async () => {
     const q = $("ko").value.trim(); if (!q) return;
     await copy(q);
     toast("Скопировано — вставьте в поиск Coupang");
+    track("click", { kind: "app", ko: q, ru: ctxInfo.ru });
     // На телефоне ссылка m.coupang.com обычно открывает установленное приложение Coupang.
     setTimeout(() => { location.href = linkFor(q); }, 700);
   };

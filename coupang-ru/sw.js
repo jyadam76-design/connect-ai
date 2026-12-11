@@ -1,5 +1,5 @@
 // Кэш оболочки приложения: интерфейс и словарь работают даже без сети.
-const CACHE = "coupang-ru-v2";
+const CACHE = "coupang-ru-v3";
 const ASSETS = ["./", "index.html", "app.js", "dict.js", "config.js", "manifest.webmanifest", "icon.svg"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {

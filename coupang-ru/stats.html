@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>검색 분석</title>
+<style>
+  :root { --bg:#f4f6fa; --card:#fff; --text:#16202e; --muted:#5d6b80; --line:#dde3ec; --accent:#1a5fd0;
+    --ok:#12804a; --warn:#b54708; --bad:#c0262d; --bar:#c9d9f6; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f141c; --card:#182130; --text:#e8edf5; --muted:#9aa8bc;
+    --line:#2a3648; --accent:#4d8dff; --ok:#4cc38a; --warn:#f0a35e; --bad:#ff7b7b; --bar:#24406e; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,-apple-system,"Segoe UI","Noto Sans KR",sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 16px 16px 48px; }
+  h1 { font-size: 22px; margin: 8px 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  input, select, button { font: inherit; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .kpis { display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .kpi .v { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .kpi .l { font-size: 12px; color: var(--muted); }
+  .kpi.bad .v { color: var(--bad); } .kpi.ok .v { color: var(--ok); }
+  .grid2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; }
+  .tbl { width:100%; overflow-x:auto; }
+  table { width:100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align:left; padding: 7px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; border-top: 0; white-space: nowrap; }
+  td.n { text-align:right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .barcell { position: relative; }
+  .barcell span.b { position:absolute; inset: 4px auto 4px 0; background: var(--bar); border-radius: 4px; z-index: 0; }
+  .barcell span.t { position: relative; z-index: 1; }
+  .tag { font-size: 11px; padding: 2px 7px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
+  .tag.ok { background: #e3f5ea; color: #12804a; } .tag.empty { background:#fff1e0; color:#b54708; }
+  .tag.degraded { background:#fff1e0; color:#b54708; } .tag.error { background:#fde4e4; color:#c0262d; }
+  .muted { color: var(--muted); } .err { color: var(--bad); }
+  .chart { display:flex; align-items:flex-end; gap:3px; height:120px; padding-top: 6px; }
+  .chart .col { flex:1; display:flex; flex-direction:column; justify-content:flex-end; min-width: 6px; max-width: 48px; }
+  .chart .s { background: var(--accent); border-radius: 3px 3px 0 0; }
+  .chart .e { background: var(--bad); }
+  .chart-x { display:flex; justify-content:space-between; font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .legend { font-size: 12px; color: var(--muted); }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin: 0 4px 0 10px; vertical-align: -1px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>📊 검색 분석 — Coupang по-русски</h1>
+  <p class="sub">러시아어 사용자가 무엇을 검색했고, 검색이 잘 됐는지, 무엇을 눌렀는지 보여줍니다. 개인정보(IP·이름)는 저장하지 않습니다.</p>
+
+  <div class="card">
+    <div class="row">
+      <input id="key" type="password" placeholder="관리자 키 (ADMIN_KEY)" autocomplete="current-password" style="flex:1;min-width:200px">
+      <select id="days">
+        <option value="1">오늘·어제 (1일)</option>
+        <option value="7" selected>최근 7일</option>
+        <option value="30">최근 30일</option>
+        <option value="90">최근 90일</option>
+        <option value="180">최근 180일</option>
+      </select>
+      <button id="load" class="primary">불러오기</button>
+      <button id="csv" hidden>CSV 내려받기</button>
+    </div>
+    <p id="msg" class="sub" style="margin:8px 0 0"></p>
+  </div>
+
+  <div id="report" hidden>
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card" style="margin-top:12px">
+      <h2>날짜별 검색 수</h2>
+      <p class="legend"><i style="background:var(--accent)"></i>검색 <i style="background:var(--bad)"></i>오류</p>
+      <div class="chart" id="chart"></div>
+      <div class="chart-x" id="chartX"></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card"><h2>🔎 인기 검색어 (한국어)</h2><p class="sub">결과 0개·오류가 많은 검색어는 사전을 보완할 후보입니다.</p><div class="tbl" id="topKo"></div></div>
+      <div class="card"><h2>🇷🇺 러시아어 원문 TOP</h2><p class="sub">사용자가 실제로 입력한 말과 번역 결과.</p><div class="tbl" id="topRu"></div></div>
+    </div>
+
+    <div class="card"><h2>⚠️ 문제가 있었던 검색</h2><p class="sub">결과 0개(empty), 쿠팡 API 제한으로 링크만 제공(degraded), 완전 실패(error).</p><div class="tbl" id="failed"></div></div>
+
+    <div class="grid2">
+      <div class="card"><h2>🖱️ 클릭이 많은 검색어</h2><p class="sub">상품 카드·검색 버튼·앱 열기 클릭. 클릭률 = 클릭 ÷ 검색.</p><div class="tbl" id="clicks"></div></div>
+      <div class="card"><h2>🌐 번역·연결 실패</h2><p class="sub">쿠팡까지 가지 못한 검색. 번역 실패(translate_fail)·서버 연결 실패(api_fail).</p><div class="tbl" id="failedTranslate"></div></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card"><h2>국가</h2><div class="tbl" id="countries"></div></div>
+      <div class="card"><h2>번역 경로 / 유입</h2><p class="sub">словарь = 내장 사전, Google·MyMemory = 온라인 번역, история = 검색 기록, правка = 직접 수정.</p><div class="tbl" id="sources"></div></div>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const KEY = "coupang-ru-admin-key";
+  try { $("key").value = localStorage.getItem(KEY) || ""; } catch {}
+  let last = null;
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const num = (n) => (n ?? 0).toLocaleString("ko-KR");
+  const pct = (a, b) => b ? Math.round((a / b) * 1000) / 10 + "%" : "–";
+  const when = (ts) => ts ? new Date(ts).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  const STATUS = { ok: "정상", empty: "결과 0개", degraded: "링크만", error: "실패" };
+  const tag = (s) => `<span class="tag ${esc(s)}">${esc(STATUS[s] || s)}</span>`;
+
+  function table(el, cols, rows, barKey) {
+    if (!rows.length) { $(el).innerHTML = '<p class="muted">아직 데이터가 없습니다.</p>'; return; }
+    const max = barKey ? Math.max(...rows.map((r) => r[barKey] || 0)) || 1 : 1;
+    $(el).innerHTML = `<table><thead><tr>${cols.map((c) => `<th${c.n ? ' style="text-align:right"' : ""}>${c.h}</th>`).join("")}</tr></thead><tbody>` +
+      rows.map((r) => "<tr>" + cols.map((c) => {
+        const v = c.f ? c.f(r) : esc(r[c.k]);
+        if (c.k === barKey) return `<td class="n barcell"><span class="b" style="width:${(r[c.k] || 0) / max * 100}%"></span><span class="t">${num(r[c.k])}</span></td>`;
+        return `<td${c.n ? ' class="n"' : ""}>${v}</td>`;
+      }).join("") + "</tr>").join("") + "</tbody></table>";
+  }
+
+  function render(d) {
+    const t = d.totals || {};
+    const searches = t.searches || 0;
+    const sc = Object.fromEntries((d.statusRows || []).map((r) => [r.status, r.n]));
+    const problems = (sc.error || 0) + (sc.degraded || 0) + (t.translateFails || 0) + (t.apiFails || 0);
+    const attempts = searches + (t.translateFails || 0) + (t.apiFails || 0);
+    $("kpis").innerHTML = [
+      ["검색 수", num(searches), ""],
+      ["서로 다른 검색어", num(t.uniqueKeywords), ""],
+      ["정상 검색 비율", pct(sc.ok || 0, searches), "ok"],
+      ["결과 0개", num(sc.empty), (sc.empty ? "bad" : "")],
+      ["오류 (실패·링크만·번역·연결)", `${num(problems)} · ${pct(problems, attempts)}`, problems ? "bad" : "ok"],
+      ["쿠팡 클릭", `${num(t.clicks)} · ${pct(t.clicks || 0, searches)}`, ""],
+    ].map(([l, v, c]) => `<div class="kpi ${c}"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
+
+    const daily = d.daily || [];
+    const maxD = Math.max(1, ...daily.map((x) => x.searches || 0));
+    $("chart").innerHTML = daily.map((x) => {
+      const s = x.searches || 0, e = Math.min(x.errors || 0, s);
+      return `<div class="col" title="${esc(x.day)} · 검색 ${s} · 클릭 ${x.clicks || 0} · 오류 ${x.errors || 0}">
+        <div class="s e" style="height:${e / maxD * 110}px"></div><div class="s" style="height:${(s - e) / maxD * 110}px"></div></div>`;
+    }).join("") || '<p class="muted">아직 데이터가 없습니다.</p>';
+    $("chartX").innerHTML = daily.length ? `<span>${esc(daily[0].day)}</span><span>${esc(daily[daily.length - 1].day)}</span>` : "";
+
+    table("topKo", [
+      { h: "검색어", k: "ko" }, { h: "예시 (러)", k: "ruExample", f: (r) => `<span class="muted">${esc(r.ruExample)}</span>` },
+      { h: "검색", k: "n", n: 1 }, { h: "평균 결과", k: "avgResults", n: 1, f: (r) => r.avgResults ?? "–" },
+      { h: "문제", k: "x", n: 1, f: (r) => (r.empty || r.errors) ? `<span class="err">${num((r.empty || 0) + (r.errors || 0))}</span>` : "0" },
+    ], d.topKo || [], "n");
+    table("topRu", [
+      { h: "러시아어 입력", k: "ru" }, { h: "→ 한국어", k: "ko" }, { h: "횟수", k: "n", n: 1 },
+    ], d.topRu || [], "n");
+    table("failed", [
+      { h: "검색어", k: "ko" }, { h: "러시아어", k: "ru", f: (r) => `<span class="muted">${esc(r.ru)}</span>` },
+      { h: "상태", k: "status", f: (r) => tag(r.status) }, { h: "횟수", k: "n", n: 1 },
+      { h: "마지막", k: "lastTs", f: (r) => `<span class="muted">${when(r.lastTs)}</span>` },
+      { h: "원인", k: "detail", f: (r) => `<span class="muted">${esc(r.detail === "cached" ? "" : r.detail)}</span>` },
+    ], d.failed || []);
+    const searchesBy = Object.fromEntries((d.topKo || []).map((r) => [r.ko, r.n]));
+    table("clicks", [
+      { h: "검색어", k: "ko" }, { h: "클릭", k: "n", n: 1 },
+      { h: "상품/검색/앱", k: "x", n: 1, f: (r) => `${r.product || 0}/${r.search || 0}/${r.app || 0}` },
+      { h: "클릭률", k: "ctr", n: 1, f: (r) => pct(r.n, searchesBy[r.ko] || 0) },
+    ], d.clicks || [], "n");
+    table("failedTranslate", [
+      { h: "러시아어 입력", k: "ru" }, { h: "횟수", k: "n", n: 1 },
+      { h: "원인", k: "detail", f: (r) => `<span class="muted">${esc(r.detail)}</span>` },
+    ], d.failedTranslate || []);
+    table("countries", [{ h: "국가", k: "country", f: (r) => esc(r.country || "알 수 없음") }, { h: "검색", k: "n", n: 1 }], d.countries || [], "n");
+    table("sources", [{ h: "경로", k: "src", f: (r) => esc(r.src || "–") }, { h: "검색", k: "n", n: 1 }], d.sources || [], "n");
+  }
+
+  async function load() {
+    const key = $("key").value.trim();
+    if (!key) { $("msg").textContent = "관리자 키를 입력하세요."; return; }
+    $("msg").textContent = "불러오는 중…";
+    try {
+      const res = await fetch(`api/stats?days=${$("days").value}`, { headers: { "X-Admin-Key": key } });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        $("msg").innerHTML = `<span class="err">${esc({
+          unauthorized: "관리자 키가 틀렸습니다.",
+          admin_key_not_set: "Cloudflare에 ADMIN_KEY가 아직 설정되지 않았습니다.",
+          db_not_bound: "Cloudflare에 D1 데이터베이스(DB)가 아직 연결되지 않았습니다.",
+        }[d.error] || "불러오지 못했습니다 (" + res.status + ")")}</span>`;
+        return;
+      }
+      try { localStorage.setItem(KEY, key); } catch {}
+      last = d; render(d);
+      $("report").hidden = false; $("csv").hidden = false;
+      $("msg").textContent = `최근 ${d.days}일 · ${new Date().toLocaleString("ko-KR")} 기준`;
+    } catch (e) { $("msg").innerHTML = `<span class="err">연결 실패: ${esc(e.message)}</span>`; }
+  }
+
+  $("load").onclick = load;
+  $("key").addEventListener("keydown", (e) => { if (e.key === "Enter") load(); });
+  $("days").onchange = () => { if (last) load(); };
+  $("csv").onclick = () => {
+    if (!last) return;
+    const rows = [["검색어(한)", "예시(러)", "검색 수", "평균 결과", "결과0개", "오류"],
+      ...(last.topKo || []).map((r) => [r.ko, r.ruExample, r.n, r.avgResults, r.empty, r.errors])];
+    const csv = "﻿" + rows.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    a.download = `coupang-ru-keywords-${last.days}d.csv`; a.click();
+  };
+})();
+</script>
+</body>
+</html>
